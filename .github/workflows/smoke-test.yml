@@ -1,0 +1,98 @@
+# 依存更新(Dependabot など)を取り込む前に、主要なディレクトリが
+# 最低限動くか(テスト・ビルド・設定チェック)を確かめる
+name: Smoke test
+
+on:
+  pull_request:
+    paths:
+      - "react-tutorial/**"
+      - "Node/VueSample/**"
+      - "phaser/phaserTest/first-phaser/**"
+      - "phaser/phaserTest/demo/**"
+      - "python/DjangoEnv/**"
+      - ".github/workflows/smoke-test.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  react-tutorial:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: react-tutorial
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: react-tutorial/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+  vue-sample:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Node/VueSample
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: Node/VueSample/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+  phaser:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - dir: phaser/phaserTest/first-phaser
+            # log.js は外部へ送信するので、送信しないビルドを使う
+            build: npm run build-nolog
+            typecheck: npx tsc --noEmit
+          - dir: phaser/phaserTest/demo
+            build: npm run build
+            typecheck: "true"
+    defaults:
+      run:
+        working-directory: ${{ matrix.dir }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ${{ matrix.dir }}/package-lock.json
+      - run: npm ci
+      - run: ${{ matrix.typecheck }}
+      - run: ${{ matrix.build }}
+
+  django:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: python/DjangoEnv
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: python/DjangoEnv/uv.lock
+      - run: uv sync --locked
+      - name: private_diary (SQLiteで設定チェックとテスト)
+        working-directory: python/DjangoEnv/private_diary
+        run: |
+          uv run --locked python manage.py check --settings=private_diary.settings_test
+          uv run --locked python manage.py test diary --settings=private_diary.settings_test
+      - name: study_quiz (設定チェック)
+        working-directory: python/DjangoEnv/study_quiz
+        run: uv run --locked python manage.py check
