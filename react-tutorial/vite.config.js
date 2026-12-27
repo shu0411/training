@@ -10,4 +10,8 @@ export default defineConfig({
     build: {
         outDir: 'dist',
     },
+    test: {
+        environment: 'jsdom',
+        include: ['src/**/*.test.{js,jsx}'],
+    },
 });
